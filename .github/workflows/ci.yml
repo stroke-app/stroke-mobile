@@ -33,16 +33,40 @@ jobs:
     uses: ./.github/workflows/android.yml
     secrets: inherit
 
+  # NitroUI 0.6.1 needs Xcode 27 (Swift 6.4). GitHub's macOS images stop at
+  # Xcode 26, so until they add it this job warns and skips instead of failing.
+  # To build iOS now, register a Mac with Xcode 27 as a self-hosted runner and
+  # set the repository variable IOS_RUNNER to its label (e.g. self-hosted).
   ios:
     name: iOS (simulator)
     needs: check
-    runs-on: macos-latest
+    runs-on: ${{ vars.IOS_RUNNER || 'macos-latest' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
-      - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
-      - run: bun run ios --build-only --release
+      - name: Find Xcode 27 or newer
+        id: xcode
+        run: |
+          best=""; best_version=0
+          for app in /Applications/Xcode*.app; do
+            version=$("$app/Contents/Developer/usr/bin/xcodebuild" -version 2>/dev/null | awk 'NR==1 {print $2}')
+            major=${version%%.*}
+            echo "$app: ${version:-unknown}"
+            if [ -n "$major" ] && [ "$major" -ge 27 ] 2>/dev/null && [ "$(printf '%s\n%s\n' "$best_version" "$version" | sort -V | tail -1)" = "$version" ]; then
+              best="$app"; best_version="$version"
+            fi
+          done
+          if [ -z "$best" ]; then
+            echo "::warning::No Xcode 27 on this runner, so the iOS build was skipped. NitroUI needs Xcode 27 (Swift 6.4)."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          else
+            sudo xcode-select -s "$best"
+            xcodebuild -version
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.xcode.outputs.found == 'true'
+        uses: oven-sh/setup-bun@v2
+      - if: steps.xcode.outputs.found == 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.xcode.outputs.found == 'true'
+        run: bun run ios --build-only --release
