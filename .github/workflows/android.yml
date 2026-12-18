@@ -1,0 +1,66 @@
+# Builds the release APK (arm64-v8a + x86_64). Called by ci.yml and release.yml.
+name: Android APK
+
+on:
+  workflow_call:
+    inputs:
+      version-name:
+        type: string
+        default: ""
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - run: bun install --frozen-lockfile
+      - name: Release keystore
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "STROKE_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::notice::No ANDROID_KEYSTORE_BASE64 secret, so the APK is signed with the debug key."
+          fi
+      - name: Build
+        env:
+          STROKE_VERSION_NAME: ${{ inputs.version-name || '0.1.0' }}
+          STROKE_VERSION_CODE: ${{ github.run_number }}
+          STROKE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          STROKE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          STROKE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bun run android --build-only --release
+      - name: Collect APK
+        run: |
+          apk=$(jq -r '.elements[0].outputFile' .nitro/android/apks/release.json)
+          case "$apk" in /*) ;; *) apk="android/app/build/outputs/apk/release/$apk" ;; esac
+          mkdir -p dist && cp "$apk" dist/stroke-android.apk
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stroke-android-apk
+          path: dist/stroke-android.apk
+          if-no-files-found: error

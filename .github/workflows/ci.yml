@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck and bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - name: Release bundle (Android)
+        run: bunx nitro-ui bundle --release --platform android --output build/android/main.hbc --android-assets-dir build/android/images
+      - name: Release bundle (iOS)
+        run: bunx nitro-ui bundle --release --platform ios --output build/ios/main.hbc --asset-catalog build/ios/Assets.xcassets
+      - name: Bundle size
+        run: ls -la build/android/main.hbc build/ios/main.hbc
+
+  android:
+    name: Android
+    needs: check
+    uses: ./.github/workflows/android.yml
+    secrets: inherit
+
+  ios:
+    name: iOS (simulator)
+    needs: check
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run ios --build-only --release
