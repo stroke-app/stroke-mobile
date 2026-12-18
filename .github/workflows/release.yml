@@ -9,7 +9,25 @@ permissions:
   contents: write
 
 jobs:
+  # A release made by hand (gh release create) already has its APK.
+  exists:
+    runs-on: ubuntu-latest
+    outputs:
+      found: ${{ steps.check.outputs.found }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
   android:
+    needs: exists
+    if: needs.exists.outputs.found != 'true'
     uses: ./.github/workflows/android.yml
     with:
       version-name: ${{ github.ref_name }}
