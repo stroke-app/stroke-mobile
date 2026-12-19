@@ -238,8 +238,13 @@ export function Button(props: {
 }) {
   const theme = useTheme()
   const variant = props.variant ?? 'prominent'
-  const bg = variant === 'prominent' ? theme.prominent : variant === 'danger' ? theme.danger : theme.groupedCard
-  const fg = variant === 'prominent' ? theme.prominentForeground : variant === 'danger' ? theme.dangerForeground : theme.foreground
+  // Unavailable reads as the neutral fill with a dimmed label, the way iOS draws
+  // a disabled filled button. Fading the variant instead turned the near-white
+  // prominent fill into a murky gray slab on the dark theme. Busy keeps its
+  // colours: it's working, not unavailable.
+  const off = props.disabled === true && props.busy !== true
+  const bg = off ? theme.groupedCard : variant === 'prominent' ? theme.prominent : variant === 'danger' ? theme.danger : theme.groupedCard
+  const fg = off ? theme.tertiary : variant === 'prominent' ? theme.prominentForeground : variant === 'danger' ? theme.dangerForeground : theme.foreground
   const disabled = props.disabled === true || props.busy === true
   return (
     <Pressable
@@ -247,7 +252,7 @@ export function Button(props: {
       disabled={disabled}
       feedback="spring"
       layout={{ height: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: rem(1.25) }}
-      style={{ background: bg, cornerRadius: 25, opacity: disabled ? 0.5 : 1 }}
+      style={{ background: bg, cornerRadius: 25, opacity: props.busy === true ? 0.6 : 1 }}
     >
       {props.icon === undefined ? null : <Icon name={props.icon} size={18} color={fg} />}
       <Text fontSize={TEXT.body} fontWeight="semibold" color={fg} numberOfLines={1} iosRenderer="core-text">

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { Haptics, QrScanner } from 'app-strokekit'
+import { Clipboard, Haptics, QrScanner } from 'app-strokekit'
 
 import { handleScanned, type ScanOutcome } from './flows'
 import { parseLink } from './links'
@@ -13,7 +13,7 @@ const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
  * Open the scanner and act on the code. A Stroke code freezes on a check mark
  * for a beat (with a success buzz) while the work starts, then `onDone` gets
  * what it did. Closing the scanner does nothing; a second call while one runs
- * is ignored.
+ * is ignored. `paste` does the same with a copied link.
  */
 export function useScan(onDone?: (outcome: ScanOutcome) => void) {
   const [busy, setBusy] = useState(false)
@@ -22,12 +22,13 @@ export function useScan(onDone?: (outcome: ScanOutcome) => void) {
   const running = useRef(false)
   const latest = useRef(onDone)
   latest.current = onDone
-  const scan = useCallback(async () => {
+  // One path for a scanned and a pasted code: same hitstop, same outcome.
+  const run = useCallback(async (read: () => Promise<string> | string) => {
     if (running.current) return
     running.current = true
     setError(null)
     try {
-      const text = await QrScanner.scan()
+      const text = (await read()).trim()
       if (text === '') return
       setBusy(true)
       const work = handleScanned(text)
@@ -46,5 +47,17 @@ export function useScan(onDone?: (outcome: ScanOutcome) => void) {
       running.current = false
     }
   }, [])
-  return { scan, busy, flash, error, clearError: useCallback(() => setError(null), []) }
+  const scan = useCallback(() => run(() => QrScanner.scan()), [run])
+  // For a phone with no camera (or a simulator): the link from strokedb pair or
+  // Phone access, copied and pasted. Nothing copied is an error, not a silent no-op.
+  const paste = useCallback(
+    () =>
+      run(async () => {
+        const text = await Clipboard.getString()
+        if (text.trim() === '') throw new Error('Nothing is copied. Copy the link from strokedb pair or Phone access, then paste it here.')
+        return text
+      }),
+    [run],
+  )
+  return { scan, paste, busy, flash, error, clearError: useCallback(() => setError(null), []) }
 }

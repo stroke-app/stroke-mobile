@@ -1,6 +1,7 @@
 internal import Foundation
 internal import NitroModules
 internal import UIKit
+internal import Vision
 internal import VisionKit
 
 /// One scan: a DataScannerViewController in a navigation controller with a

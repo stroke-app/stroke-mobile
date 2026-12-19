@@ -5,7 +5,7 @@ import { ScrollView, ScrollViewContent, Text, View, useSafeAreaInsets } from 'ni
 import { cellFull, cellKind } from '../lib/format'
 import type { ScreenProps } from '../navigation'
 import { getOpenRow } from '../state/browse'
-import { Notice } from '../ui/Controls'
+import { Button, Notice } from '../ui/Controls'
 import { Icon } from '../ui/Icon'
 import { Pressable } from '../ui/Pressable'
 import { useTheme } from '../ui/theme'
@@ -24,6 +24,7 @@ export function RowScreen({ route }: ScreenProps<'Row'>) {
   const insets = useSafeAreaInsets()
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set())
   const [copied, setCopied] = useState<number | null>(null)
+  const [copiedRow, setCopiedRow] = useState(false)
   const row = getOpenRow(route.params.rowKey)
   if (row === null) return <Notice icon="circle-alert" title="This row is no longer loaded" message="Go back and open it again." />
   const pk = new Set(row.primaryKey)
@@ -77,9 +78,22 @@ export function RowScreen({ route }: ScreenProps<'Row'>) {
             )
           })}
         </View>
-        <Text fontSize={TEXT.caption} color={theme.muted} textAlign="center" layout={{ paddingTop: 12 }}>
+        <Text fontSize={TEXT.caption} color={theme.muted} textAlign="center" layout={{ paddingTop: 12, paddingBottom: 16 }}>
           Tap a value to copy it.
         </Text>
+        <Button
+          title={copiedRow ? 'Copied as JSON' : 'Copy row as JSON'}
+          variant="plain"
+          icon={copiedRow ? 'check' : 'copy'}
+          onPress={() => {
+            // Column order kept; nested JSON stays nested rather than a string.
+            const obj: Record<string, unknown> = {}
+            row.columns.forEach((c, i) => (obj[c.name] = row.values[i] ?? null))
+            Clipboard.setString(JSON.stringify(obj, null, 2))
+            Haptics.success()
+            setCopiedRow(true)
+          }}
+        />
       </ScrollViewContent>
     </ScrollView>
   )
