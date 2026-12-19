@@ -4,6 +4,7 @@ import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation'
 import type { Routes } from './navigation'
 import { ConnectionsScreen } from './screens/ConnectionsScreen'
 import { HostsScreen } from './screens/HostsScreen'
+import { QueryScreen } from './screens/QueryScreen'
 import { RowScreen } from './screens/RowScreen'
 import { RowsScreen } from './screens/RowsScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
@@ -58,6 +59,7 @@ export function App() {
             <Stack.Screen name="Tables" component={TablesScreen} options={({ route }) => ({ title: route.params.name })} />
             <Stack.Screen name="Rows" component={RowsScreen} options={({ route }) => ({ title: route.params.table })} />
             <Stack.Screen name="Row" component={RowScreen} options={({ route }) => ({ title: route.params.title })} />
+            <Stack.Screen name="Query" component={QueryScreen} options={({ route }) => ({ title: `SQL · ${route.params.name}` })} />
             <Stack.Screen name="Schemas" component={SchemasSheet} options={{ title: 'Schema', presentation: 'modal', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true }} />
             <Stack.Screen name="Sort" component={SortSheet} options={{ title: 'Sort', presentation: 'modal', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true }} />
             <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings' }} />
