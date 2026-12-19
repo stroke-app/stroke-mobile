@@ -17,7 +17,7 @@ android {
     minSdk = 26
     targetSdk = 36
     versionCode = System.getenv("STROKE_VERSION_CODE")?.toIntOrNull() ?: 1
-    versionName = System.getenv("STROKE_VERSION_NAME") ?: "0.1.0"
+    versionName = System.getenv("STROKE_VERSION_NAME") ?: "0.2.0"
   }
   signingConfigs {
     getByName("debug") {

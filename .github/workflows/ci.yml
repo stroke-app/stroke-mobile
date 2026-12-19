@@ -20,6 +20,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
+      - run: bun test
       - name: Release bundle (Android)
         run: bunx nitro-ui bundle --release --platform android --output build/android/main.hbc --android-assets-dir build/android/images
       - name: Release bundle (iOS)
