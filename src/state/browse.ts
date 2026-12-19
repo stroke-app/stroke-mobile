@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
-import type { Cell, Column } from '../api/types'
+import type { Cell } from '../api/types'
+import { boundedMap, isObject } from './storage'
 
 /**
  * Choices made on a sheet (schema, sort) that the screen under it reads, and
@@ -37,7 +38,7 @@ function useKeyed<T>(store: ReturnType<typeof keyedStore<T>>, key: string): T | 
   return useSyncExternalStore(subscribe, get)
 }
 
-// ── Schema per connection ────────────────────────────────────────────────────
+// ── Schema per database ────────────────────────────────────────────────────
 
 export interface SchemaChoice {
   readonly schemas: readonly string[]
@@ -45,31 +46,72 @@ export interface SchemaChoice {
 }
 
 const schemaStore = keyedStore<SchemaChoice>()
-export const setSchemaChoice = (connectionId: string, c: SchemaChoice) => schemaStore.set(connectionId, c)
-export const getSchemaChoice = (connectionId: string) => schemaStore.get(connectionId)
-export const useSchemaChoice = (connectionId: string) => useKeyed(schemaStore, connectionId)
+/** One database on one host. */
+export const browseKey = (hostId: string, connectionId: string) => `${hostId}\u0000${connectionId}`
+export const setSchemaChoice = (key: string, c: SchemaChoice) => schemaStore.set(key, c)
+export const getSchemaChoice = (key: string) => schemaStore.get(key)
+export const useSchemaChoice = (key: string) => useKeyed(schemaStore, key)
 
-// ── Sort per table ───────────────────────────────────────────────────────────
+// ── Sort and filter per table (kept across launches) ────────────────────────
 
 export interface SortState {
+  /** The table's columns, known once a page has loaded; empty until then. */
   readonly columns: readonly string[]
   readonly column: string | null
   readonly direction: 'asc' | 'desc'
 }
 
+interface TablePrefs {
+  readonly column: string | null
+  readonly direction: 'asc' | 'desc'
+  readonly where: string
+}
+
+const prefs = boundedMap<TablePrefs>('table.v1', 200, (v) =>
+  isObject(v) && (v.column === null || typeof v.column === 'string') && (v.direction === 'asc' || v.direction === 'desc') && typeof v.where === 'string'
+    ? { column: v.column, direction: v.direction, where: v.where }
+    : null,
+)
+
 const sortStore = keyedStore<SortState>()
-export const tableKey = (connectionId: string, schema: string, table: string) => `${connectionId}\u0000${schema}\u0000${table}`
-export const setSort = (key: string, s: SortState) => sortStore.set(key, s)
-export const getSort = (key: string) => sortStore.get(key)
-export const useSort = (key: string) => useKeyed(sortStore, key)
+const filterStore = keyedStore<string>()
+export const tableKey = (hostId: string, connectionId: string, schema: string, table: string) => `${hostId}\u0000${connectionId}\u0000${schema}\u0000${table}`
+
+function savePrefs(key: string) {
+  const s = sortStore.get(key)
+  const where = filterStore.get(key) ?? ''
+  const column = s?.column ?? null
+  prefs.set(key, column === null && where === '' ? undefined : { column, direction: s?.direction ?? 'asc', where })
+}
+
+export function getSort(key: string): SortState | undefined {
+  const s = sortStore.get(key)
+  if (s !== undefined) return s
+  const p = prefs.get(key)
+  return p === undefined || p.column === null ? undefined : { columns: [], column: p.column, direction: p.direction }
+}
+export function setSort(key: string, s: SortState) {
+  sortStore.set(key, s)
+  savePrefs(key)
+}
+export function useSort(key: string): SortState | undefined {
+  return useKeyed(sortStore, key) ?? getSort(key)
+}
+
+export function getFilter(key: string): string {
+  return filterStore.get(key) ?? prefs.get(key)?.where ?? ''
+}
+export function setFilter(key: string, where: string) {
+  filterStore.set(key, where)
+  savePrefs(key)
+}
 
 // ── The open row ─────────────────────────────────────────────────────────────
 
 export interface OpenRow {
-  readonly columns: readonly Column[]
+  readonly columns: readonly { readonly name: string; readonly type: string }[]
   readonly values: readonly Cell[]
   readonly primaryKey: readonly string[]
-  readonly previewColumns: readonly string[]
 }
 
 let openRow: { key: string; row: OpenRow } | null = null

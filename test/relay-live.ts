@@ -12,6 +12,8 @@ import { relayCall, relayOnline, type RelayTarget } from '../src/api/relay'
 type HostInfo = { pair: number; readonly: boolean; hostName: string }
 type Connection = { id: string; engine: string }
 type QueryResult = { rows: unknown[][] }
+import { hostApi } from '../src/api/client'
+import { toCard } from '../src/lib/cards'
 import { parseLink } from '../src/lib/links'
 
 const cli = process.argv[2] ?? path.join(os.homedir(), 'stroke/cli/bin/strokedb.js')
@@ -81,6 +83,24 @@ try {
   }
   times.sort((a, b) => a - b)
   ok(true, '20 pages of 50 rows', `p50 ${times[10]} ms, p95 ${times[18]} ms, max ${times[19]} ms`)
+
+  // What the Rows screen does to reach its 5,000-row cap: 100 pages through
+  // hostApi (gate, retries), each page turned into cards as it lands.
+  const api = hostApi(host)
+  let cardMs = 0
+  let cards = 0
+  const [, capMs] = await time(async () => {
+    for (let offset = 0; offset < 5000; offset += 50) {
+      const page = await api.rows({ connection, schema: 'main', table: 'orders', offset, limit: 50, where: 'total > 0', sort: { column: 'id', dir: 'desc' } })
+      const t = performance.now()
+      for (let i = 0; i < page.rows.length; i++) toCard(offset + i, page.rows[i], page.columns, 0)
+      cardMs += performance.now() - t
+      cards += page.rows.length
+    }
+  })
+  ok(cards === 5000, 'Rows screen path to the 5,000-row cap', `${capMs} ms for 100 pages, ${(capMs / 100).toFixed(0)} ms a page, cards ${cardMs.toFixed(1)} ms in all`)
+  const [burst, burstMs] = await time(() => Promise.all(Array.from({ length: 12 }, (_, i) => api.rows({ connection, schema: 'main', table: 'orders', offset: i * 50, limit: 50 }))))
+  ok(burst.every((p) => p.rows.length === 50), '12 pages at once through the 4-call gate', `${burstMs} ms`)
   const [q, qMs] = await time(() => relayCall<QueryResult>(host, '/query', { connection, sql: 'SELECT COUNT(*) AS n FROM orders WHERE total > 100' }))
   ok(q.rows[0][0] === 9934, 'SELECT through /query', `${qMs} ms`)
   try {

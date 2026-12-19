@@ -35,11 +35,10 @@ export function engineLabel(type: string): string {
   return ENGINE_LABELS[type.toLowerCase()] ?? type
 }
 
-/** Where a connection points, without credentials: "db.internal:5432 · shop" or a file name. */
+/** Where a connection points, without credentials: "db.internal · shop" or a file name. */
 export function connectionWhere(c: Connection): string {
-  if (c.file_path !== undefined) return c.file_path.split(/[\\/]/).pop() ?? c.file_path
-  const host = c.host === undefined ? '' : c.port === undefined ? c.host : `${c.host}:${c.port}`
-  return [host, c.database].filter((s) => s !== undefined && s !== '').join(' · ')
+  const db = c.database.split(/[\\/]/).pop() ?? c.database
+  return [c.host === 'local file' ? '' : c.host, db].filter((s) => s !== '').join(' · ')
 }
 
 /** 1234567 to "1,234,567" (no Intl: Hermes' support differs between iOS and Android). */

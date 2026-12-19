@@ -27,6 +27,7 @@ function ChoiceRow(props: Choice) {
         <CardSeparator pos={props.pos} />
         <Pressable
           onPress={() => picked.current(props.id)}
+          pressKey={props.id}
           layout={{ flexDirection: 'row', alignItems: 'center', gap: rem(0.75), minHeight: rem(3.25), paddingHorizontal: rem(1) }}
         >
           <Text fontSize={TEXT.body} color={theme.foreground} numberOfLines={1} iosRenderer="core-text" layout={{ flex: 1 }}>
@@ -69,17 +70,17 @@ function SheetList(props: { readonly source: ListDataSource<Rows> }) {
 }
 
 export function SchemasSheet({ route }: ScreenProps<'Schemas'>) {
-  const { connectionId } = route.params
+  const { browseKey } = route.params
   const nav = useNav()
-  const choice = useSchemaChoice(connectionId)
+  const choice = useSchemaChoice(browseKey)
   const [source] = useState(createSource)
   useEffect(() => {
     picked.current = (id) => {
-      const c = getSchemaChoice(connectionId)
-      if (c !== undefined && c.selected !== id) setSchemaChoice(connectionId, { ...c, selected: id })
+      const c = getSchemaChoice(browseKey)
+      if (c !== undefined && c.selected !== id) setSchemaChoice(browseKey, { ...c, selected: id })
       nav.goBack()
     }
-  }, [connectionId, nav])
+  }, [browseKey, nav])
   useEffect(() => {
     const schemas = choice?.schemas ?? []
     source.replaceData([

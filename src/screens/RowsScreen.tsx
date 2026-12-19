@@ -1,36 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { List, ListDataSource, Text, View, useSafeAreaInsets, type ListRenderers } from 'nitro-ui-renderer'
+import { List, ListDataSource, Text, TextInput, View, useSafeAreaInsets, type ListRenderers } from 'nitro-ui-renderer'
 
-import { ApiError, api } from '../api/client'
+import { hostApi } from '../api/client'
+import { ApiError, asApiError } from '../api/errors'
 import type { Cell, Column } from '../api/types'
-import { cellKind, cellPreview, rowsLabel } from '../lib/format'
+import { toCard, type Line, type RowCard } from '../lib/cards'
+import { rowsLabel, thousands } from '../lib/format'
 import { useNav, type ScreenProps } from '../navigation'
-import { getSort, setOpenRow, setSort, tableKey, useSort } from '../state/browse'
-import { setPairing } from '../state/pairing'
-import { Banner, Button, Notice, SearchField } from '../ui/Controls'
+import { getFilter, getSort, setFilter, setOpenRow, setSort, tableKey, useSort } from '../state/browse'
+import { getHost } from '../state/hosts'
+import { Banner, Button, Chip, Notice, SkeletonRows, useFieldTraits } from '../ui/Controls'
 import { Icon } from '../ui/Icon'
 import { Pressable } from '../ui/Pressable'
 import { useTheme, type Theme } from '../ui/theme'
 import { rem, TEXT } from '../ui/typography'
 
 const PAGE = 50
-/** Columns shown on a row card; the row screen has them all. */
-const PREVIEW_COLUMNS = 4
 /** A table with this many loaded rows stops loading more, to keep memory flat. */
 const MAX_LOADED = 5000
-const SEARCH_DEBOUNCE_MS = 300
 
-type Line = { readonly name: string; readonly value: string; readonly kind: ReturnType<typeof cellKind> }
-type RowCard = { readonly index: number; readonly title: string; readonly titleKind: Line['kind']; readonly lines: readonly Line[] }
 type Rows = {
   summary: { readonly text: string }
-  banner: { readonly text: string; readonly action: 'retry' | 'reopen' | 'pair' | null }
+  banner: { readonly text: string; readonly retry: boolean }
   row: RowCard
   more: { readonly offset: number; readonly state: 'idle' | 'loading' | 'error' }
-  empty: { readonly text: string; readonly loading: boolean }
+  skeleton: number
+  empty: { readonly text: string; readonly filtered: boolean }
 }
 
-const actions = { openRow: (_index: number) => {}, loadMore: (_offset: number) => {}, banner: () => {}, retryMore: () => {} }
+const actions = { openRow: (_index: number) => {}, loadMore: (_offset: number) => {}, retry: () => {}, retryMore: () => {}, clearFilter: () => {} }
 
 function valueColor(theme: Theme, kind: Line['kind']): string {
   return kind === 'null' ? theme.null : kind === 'number' ? theme.number : kind === 'boolean' ? theme.boolean : theme.foreground
@@ -43,6 +41,8 @@ function RowCardView(props: RowCard) {
     <View layout={{ paddingHorizontal: 16, paddingTop: 10 }}>
       <Pressable
         onPress={() => actions.openRow(props.index)}
+        pressKey={props.index}
+        feedback="spring"
         layout={{ paddingHorizontal: rem(1), paddingVertical: rem(0.8), gap: 6 }}
         style={{ background: theme.groupedCard, cornerRadius: 20 }}
       >
@@ -83,29 +83,10 @@ function MoreRow(props: Rows['more']) {
   return (
     <View layout={{ padding: 20, alignItems: 'center' }}>
       <Text fontSize={TEXT.footnote} color={theme.muted} numberOfLines={1} iosRenderer="core-text">
-        Loading more rows…
+        Loading more rows
       </Text>
     </View>
   )
-}
-
-const renderers: ListRenderers<Rows> = {
-  summary: ({ item }) => {
-    return <Summary text={item.data.text} />
-  },
-  banner: ({ item }) => (
-    <View layout={{ paddingHorizontal: 16, paddingTop: 10 }}>
-      <Banner
-        tone="danger"
-        text={item.data.text}
-        actionTitle={item.data.action === 'retry' ? 'Retry' : item.data.action === 'reopen' ? 'Reopen' : item.data.action === 'pair' ? 'Pair again' : undefined}
-        onPress={item.data.action === null ? undefined : () => actions.banner()}
-      />
-    </View>
-  ),
-  row: ({ item }) => <RowCardView {...item.data} />,
-  more: ({ item }) => <MoreRow {...item.data} />,
-  empty: ({ item }) => <Notice icon={item.data.loading ? undefined : 'search'} title={item.data.text} />,
 }
 
 function Summary(props: { readonly text: string }) {
@@ -119,51 +100,103 @@ function Summary(props: { readonly text: string }) {
   )
 }
 
+const renderers: ListRenderers<Rows> = {
+  summary: ({ item }) => <Summary text={item.data.text} />,
+  banner: ({ item }) => (
+    <View layout={{ paddingHorizontal: 16, paddingTop: 10 }}>
+      <Banner tone="danger" text={item.data.text} actionTitle={item.data.retry ? 'Retry' : undefined} onPress={item.data.retry ? () => actions.retry() : undefined} />
+    </View>
+  ),
+  row: ({ item }) => <RowCardView {...item.data} />,
+  more: ({ item }) => <MoreRow {...item.data} />,
+  skeleton: ({ item }) => <SkeletonRows count={item.data} lines={3} card />,
+  empty: ({ item }) => (
+    <Notice
+      icon="search"
+      title={item.data.text}
+      action={item.data.filtered ? { title: 'Clear filter', onPress: () => actions.clearFilter() } : undefined}
+    />
+  ),
+}
+
 function createSource() {
   return new ListDataSource<Rows>({
     isContentEqualByType: {
       summary: (a, b) => a.data.text === b.data.text,
-      banner: (a, b) => a.data.text === b.data.text && a.data.action === b.data.action,
-      // A loaded row never changes; a new search or sort gives rows new keys.
+      banner: (a, b) => a.data.text === b.data.text && a.data.retry === b.data.retry,
+      // A loaded row never changes; a new filter or sort gives rows new keys.
       row: (a, b) => a.data === b.data,
       more: (a, b) => a.data.offset === b.data.offset && a.data.state === b.data.state,
-      empty: (a, b) => a.data.text === b.data.text && a.data.loading === b.data.loading,
+      skeleton: (a, b) => a.data === b.data,
+      empty: (a, b) => a.data.text === b.data.text && a.data.filtered === b.data.filtered,
     },
   })
 }
 
 interface Loaded {
   readonly generation: number
-  readonly columns: readonly Column[]
-  readonly primaryKey: readonly string[]
-  readonly previewColumns: readonly string[]
+  readonly columns: readonly string[]
   readonly values: (readonly Cell[])[]
   readonly cards: RowCard[]
   readonly total: number
+  readonly estimated: boolean
   readonly ms: number
   readonly done: boolean
 }
 
-function toCard(index: number, row: readonly Cell[], columns: readonly Column[], titleIndex: number): RowCard {
-  const title = row[titleIndex] ?? null
-  const lines: Line[] = []
-  for (let c = 0; c < columns.length && lines.length < PREVIEW_COLUMNS; c++) {
-    if (c === titleIndex) continue
-    const v = row[c] ?? null
-    lines.push({ name: columns[c].name, value: cellPreview(v, 80), kind: cellKind(v) })
+/** The WHERE filter: monospace, no autocorrect, applied on return. */
+function FilterField(props: { readonly initial: string; readonly onApply: (where: string) => void; readonly clearRef: { current: () => void } }) {
+  const theme = useTheme()
+  const text = useRef(props.initial)
+  const [hasText, setHasText] = useState(props.initial !== '')
+  const apply = () => props.onApply(text.current.trim())
+  const { setRef, apply: applyTraits, ref } = useFieldTraits(FILTER_TRAITS, apply)
+  props.clearRef.current = () => {
+    ref.current?.setText('')
+    text.current = ''
+    setHasText(false)
+    props.onApply('')
   }
-  return { index, title: cellPreview(title, 80), titleKind: cellKind(title), lines }
+  return (
+    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingLeft: 12 }} style={{ background: theme.groupedCard, cornerRadius: 22 }}>
+      <Text fontSize={TEXT.label} fontWeight="semibold" color={theme.iconMuted} numberOfLines={1} iosRenderer="core-text">
+        WHERE
+      </Text>
+      <TextInput
+        ref={setRef}
+        placeholder="status = 'paid'"
+        defaultValue={props.initial}
+        onSelectionChanged={applyTraits}
+        onTextChanged={(c) => {
+          text.current = c.text
+          setHasText(c.text !== '')
+        }}
+        layout={{ flex: 1, height: 44 }}
+      />
+      {hasText ? (
+        <Pressable onPress={() => props.clearRef.current()} layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+          <View layout={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }} style={{ background: theme.tertiary, cornerRadius: 10 }}>
+            <Icon name="x" size={13} color={theme.groupedCard} />
+          </View>
+        </Pressable>
+      ) : (
+        <View layout={{ width: 8 }} />
+      )}
+    </View>
+  )
 }
+const FILTER_TRAITS = { secure: false, autocorrect: false, monospace: true } as const
 
 export function RowsScreen({ route }: ScreenProps<'Rows'>) {
-  const { connectionId, schema, table } = route.params
+  const { hostId, connectionId, schema, table } = route.params
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const nav = useNav()
-  const key = tableKey(connectionId, schema, table)
+  const key = tableKey(hostId, connectionId, schema, table)
   const sort = useSort(key)
   const [source] = useState(createSource)
-  const [search, setSearch] = useState('')
+  const [where, setWhere] = useState(() => getFilter(key))
+  const [columns, setColumns] = useState<readonly Column[] | null>(null)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [error, setError] = useState<ApiError | null>(null)
   const [moreState, setMoreState] = useState<'idle' | 'loading' | 'error'>('idle')
@@ -172,53 +205,68 @@ export function RowsScreen({ route }: ScreenProps<'Rows'>) {
   const inflight = useRef<AbortController | null>(null)
   const loadedRef = useRef<Loaded | null>(null)
   loadedRef.current = loaded
+  const columnsRef = useRef(columns)
+  columnsRef.current = columns
+  const clearFilter = useRef(() => {})
+
+  // Types and the primary key, once per visit; rows read without them if this fails.
+  useEffect(() => {
+    const host = getHost(hostId)
+    if (host === null) return
+    const ctl = new AbortController()
+    hostApi(host).columns(connectionId, schema, table, ctl.signal).then(
+      (c) => !ctl.signal.aborted && setColumns(c),
+      () => {},
+    )
+    return () => ctl.abort()
+  }, [hostId, connectionId, schema, table])
 
   const fetchPage = useCallback(
     async (offset: number) => {
       const gen = generation.current
+      // A newer request supersedes the one in flight.
       inflight.current?.abort()
       const ctl = new AbortController()
       inflight.current = ctl
       if (offset > 0) setMoreState('loading')
+      const host = getHost(hostId)
+      if (host === null) {
+        setError(new ApiError('This host was forgotten on this phone.', 404))
+        return
+      }
+      const started = performance.now()
       try {
         const s = getSort(key)
-        const page = await api.rows(
-          {
-            connectionId,
-            schema,
-            table,
-            offset,
-            limit: PAGE,
-            search: search === '' ? undefined : search,
-            sortColumn: s?.column ?? undefined,
-            sortDirection: s?.column == null ? undefined : s.direction,
-          },
+        const page = await hostApi(host).rows(
+          { connection: connectionId, schema, table, offset, limit: PAGE, where: where === '' ? undefined : where, sort: s?.column == null ? undefined : { column: s.column, dir: s.direction } },
           ctl.signal,
         )
         if (gen !== generation.current || ctl.signal.aborted) return
+        const ms = Math.round(performance.now() - started)
         const prev = offset === 0 ? null : loadedRef.current
-        const columns = prev?.columns ?? page.columns
+        const cols = prev?.columns ?? page.columns
         // The title is the single-column key when there is one, else the first column.
-        const pkIndex = page.primaryKey.length === 1 ? columns.findIndex((c) => c.name === page.primaryKey[0]) : -1
+        const pk = (columnsRef.current ?? []).filter((c) => c.primaryKey)
+        const pkIndex = pk.length === 1 ? cols.indexOf(pk[0].name) : -1
         const titleIndex = pkIndex >= 0 ? pkIndex : 0
         const values = prev === null ? [...page.rows] : [...prev.values, ...page.rows]
         const cards = prev === null ? [] : [...prev.cards]
-        for (let i = cards.length; i < values.length; i++) cards.push(toCard(i, values[i], columns, titleIndex))
+        for (let i = cards.length; i < values.length; i++) cards.push(toCard(i, values[i], cols, titleIndex))
         const total = page.total >= 0 ? page.total : (prev?.total ?? -1)
         const done = page.rows.length < PAGE || (total >= 0 && values.length >= total) || values.length >= MAX_LOADED
-        if (offset === 0 && prev === null && s === undefined) {
-          setSort(key, { columns: page.columns.map((c) => c.name), column: null, direction: 'asc' })
+        if (offset === 0 && (s === undefined || s.columns.length === 0)) {
+          setSort(key, { columns: page.columns, column: s?.column ?? null, direction: s?.direction ?? 'asc' })
         }
-        setLoaded({ generation: gen, columns, primaryKey: page.primaryKey, previewColumns: page.previewColumns, values, cards, total, ms: page.queryMs, done })
+        setLoaded({ generation: gen, columns: cols, values, cards, total, estimated: page.estimated === true, ms, done })
         setError(null)
         setMoreState('idle')
       } catch (e) {
         if (gen !== generation.current || ctl.signal.aborted) return
         if (offset > 0) setMoreState('error')
-        else setError(e instanceof ApiError ? e : new ApiError(String(e), 0))
+        else setError(asApiError(e))
       }
     },
-    [connectionId, schema, table, key, search],
+    [hostId, connectionId, schema, table, key, where],
   )
 
   const reload = useCallback(() => {
@@ -228,7 +276,7 @@ export function RowsScreen({ route }: ScreenProps<'Rows'>) {
     return fetchPage(0)
   }, [fetchPage])
 
-  // A new search or sort starts over from the first page.
+  // A new filter or sort starts over from the first page.
   const sortColumn = sort?.column
   const sortDirection = sort?.direction
   useEffect(() => {
@@ -241,7 +289,12 @@ export function RowsScreen({ route }: ScreenProps<'Rows'>) {
       const l = loadedRef.current
       if (l === null || index >= l.values.length) return
       const rowKey = `${key}#${l.generation}#${index}`
-      setOpenRow(rowKey, { columns: l.columns, values: l.values[index], primaryKey: l.primaryKey, previewColumns: l.previewColumns })
+      const types = new Map((columnsRef.current ?? []).map((c) => [c.name, c]))
+      setOpenRow(rowKey, {
+        columns: l.columns.map((name) => ({ name, type: types.get(name)?.type ?? '' })),
+        values: l.values[index],
+        primaryKey: (columnsRef.current ?? []).filter((c) => c.primaryKey).map((c) => c.name),
+      })
       nav.push('Row', { rowKey, title: l.cards[index]?.title ?? `Row ${index + 1}` })
     }
     actions.loadMore = (offset) => {
@@ -252,22 +305,17 @@ export function RowsScreen({ route }: ScreenProps<'Rows'>) {
       const l = loadedRef.current
       if (l !== null) void fetchPage(l.values.length)
     }
-    actions.banner = () => {
-      if (error?.unpaired === true) setPairing(null)
-      else if (error?.switched === true) void api.connect(connectionId).then(() => reload(), (e) => setError(e instanceof ApiError ? e : new ApiError(String(e), 0)))
-      else void reload()
-    }
-  }, [key, nav, fetchPage, reload, error, connectionId])
+    actions.retry = () => void reload()
+    actions.clearFilter = () => clearFilter.current()
+  }, [key, nav, fetchPage, reload])
 
-  const onSearch = useRef<(q: string) => void>(() => {})
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    onSearch.current = (q) => {
-      clearTimeout(timer)
-      timer = setTimeout(() => setSearch(q.trim()), SEARCH_DEBOUNCE_MS)
-    }
-    return () => clearTimeout(timer)
-  }, [])
+  const applyWhere = useCallback(
+    (w: string) => {
+      setFilter(key, w)
+      setWhere(w)
+    },
+    [key],
+  )
 
   // Appending a page adds only that page's items; earlier rows keep their
   // objects, so the comparator skips them and their cells stay bound.
@@ -275,46 +323,32 @@ export function RowsScreen({ route }: ScreenProps<'Rows'>) {
     const items: Parameters<typeof source.replaceData>[0][number][] = []
     if (loaded !== null) {
       const shown = loaded.values.length
-      const parts = [rowsLabel(loaded.total)]
-      if (loaded.total >= 0 && shown < loaded.total) parts.push(`${shown} loaded`)
+      const parts = [loaded.estimated ? `about ${rowsLabel(loaded.total)}` : rowsLabel(loaded.total)]
+      if (loaded.total >= 0 && shown < loaded.total) parts.push(`${thousands(shown)} loaded`)
       parts.push(`${loaded.ms} ms`)
       items.push({ type: 'summary', key: 'summary', data: { text: parts.join(' · ') } })
     }
-    if (error !== null) {
-      items.push({
-        type: 'banner',
-        key: 'error',
-        data: { text: error.message, action: error.unpaired ? 'pair' : error.switched ? 'reopen' : error.status === 0 || error.status >= 500 ? 'retry' : null },
-      })
-    }
+    if (error !== null) items.push({ type: 'banner', key: 'error', data: { text: error.message, retry: error.retryable || error.status === 400 } })
     if (loaded === null) {
-      if (error === null) items.push({ type: 'empty', key: 'loading', data: { text: 'Loading rows', loading: true } })
+      if (error === null) items.push({ type: 'skeleton', key: 'skeleton', data: 5 })
     } else if (loaded.cards.length === 0) {
-      items.push({ type: 'empty', key: 'none', data: { text: search === '' ? 'This table is empty' : `No rows match “${search}”`, loading: false } })
+      items.push({ type: 'empty', key: 'none', data: { text: where === '' ? 'This table is empty' : 'No rows match this filter', filtered: where !== '' } })
     } else {
       for (const card of loaded.cards) items.push({ type: 'row', key: `${loaded.generation}:${card.index}`, data: card })
       if (!loaded.done) items.push({ type: 'more', key: `more:${loaded.values.length}`, data: { offset: loaded.values.length, state: moreState } })
     }
     source.replaceData(items)
-  }, [source, loaded, error, moreState, search])
+  }, [source, loaded, error, moreState, where])
 
   const sortLabel = sort?.column == null ? 'Default order' : `${sort.column} ${sort.direction === 'asc' ? '↑' : '↓'}`
 
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
-      <View layout={{ paddingHorizontal: 16, paddingTop: insets.top + 8, paddingBottom: 4, gap: 10 }}>
-        <SearchField placeholder={`Search ${table}`} onChange={(q) => onSearch.current(q)} />
-        <Pressable
-          onPress={() => nav.push('Sort', { tableKey: key })}
-          disabled={sort === undefined}
-          layout={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, height: 32, paddingLeft: 12, paddingRight: 12 }}
-          style={{ background: theme.groupedCard, cornerRadius: 16 }}
-        >
-          <Icon name="arrow-up-down" size={15} color={theme.iconMuted} />
-          <Text fontSize={TEXT.label} color={theme.foreground} numberOfLines={1} iosRenderer="core-text">
-            {sortLabel}
-          </Text>
-        </Pressable>
+      <View layout={{ paddingHorizontal: 16, paddingTop: insets.top + 8, paddingBottom: 2, gap: 4 }}>
+        <FilterField initial={where} onApply={applyWhere} clearRef={clearFilter} />
+        <View layout={{ flexDirection: 'row', gap: 8 }}>
+          <Chip icon="arrow-up-down" title={sortLabel} disabled={sort === undefined || sort.columns.length === 0} onPress={() => nav.push('Sort', { tableKey: key })} />
+        </View>
       </View>
       <List
         dataSource={source}

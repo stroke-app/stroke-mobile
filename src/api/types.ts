@@ -1,54 +1,56 @@
-/** Shapes of the Stroke desktop app's mobile API (src-tauri/src/mobile/server.rs). */
+/**
+ * What a Stroke Pair host answers through the relay: `strokedb pair` on a
+ * server (cli/src/pair.js) or the desktop app (src/lib/phone-host.js). Both
+ * are read-only.
+ */
+
+export interface HostInfo {
+  readonly pair: number
+  readonly bridge: string
+  readonly hostName: string
+  readonly kind: 'server' | 'desktop'
+  readonly readonly: boolean
+  readonly connections: number
+}
 
 export interface Connection {
   readonly id: string
   readonly name: string
-  readonly type: string
-  readonly host?: string
-  readonly port?: number
-  readonly database?: string
-  readonly file_path?: string
-}
-
-export interface Session {
-  readonly hostName: string
-  readonly version: string
-  readonly deviceName: string
-  readonly connections: readonly Connection[]
-  readonly activeId: string | null
-  readonly connected: boolean
+  readonly engine: string
+  readonly database: string
+  readonly host: string
+  readonly version?: string
 }
 
 export interface TableInfo {
+  readonly schema: string
   readonly name: string
-  /** -1 when the engine only knows it after a COUNT(*). */
-  readonly rowCount: number
-  readonly kind: string
-  readonly system?: boolean
+  readonly kind: 'table' | 'view' | string
+  /** Null when the engine only knows it after a COUNT(*). */
+  readonly rows: number | null
 }
 
 export interface Column {
   readonly name: string
-  readonly dataType: string
+  readonly type: string
   readonly nullable: boolean
+  readonly primaryKey: boolean
 }
 
 export type Cell = string | number | boolean | null | Record<string, unknown> | unknown[]
 
 export interface RowsPage {
-  readonly columns: readonly Column[]
+  readonly columns: readonly string[]
   readonly rows: readonly (readonly Cell[])[]
   readonly total: number
-  readonly primaryKey: readonly string[]
-  readonly queryMs: number
-  readonly previewColumns: readonly string[]
-  readonly truncated: boolean
+  readonly estimated?: boolean
 }
 
-export interface PairReply {
-  readonly token: string
-  readonly deviceId: string
-  readonly hostName: string
+export interface QueryResult {
+  readonly columns: readonly string[]
+  readonly rows: readonly (readonly Cell[])[]
+  readonly rowCount: number
+  readonly durationMs: number
 }
 
 export interface AccountUser {

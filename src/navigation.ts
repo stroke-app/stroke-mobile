@@ -2,13 +2,17 @@ import { useNavigation } from 'nitro-ui-navigation'
 import type { StackNavigationProp } from 'nitro-ui-navigation'
 
 export type Routes = {
-  Pair: undefined
-  Databases: undefined
-  Tables: { connectionId: string; name: string }
-  Schemas: { connectionId: string }
-  Rows: { connectionId: string; schema: string; table: string }
+  Welcome: undefined
+  SignIn: undefined
+  Unlock: undefined
+  Hosts: undefined
+  Connections: { hostId: string; name: string }
+  Tables: { hostId: string; connectionId: string; name: string }
+  Schemas: { browseKey: string }
+  Rows: { hostId: string; connectionId: string; schema: string; table: string }
   Sort: { tableKey: string }
   Row: { rowKey: string; title: string }
+  Query: { hostId: string; connectionId: string; name: string }
   Settings: undefined
 }
 
