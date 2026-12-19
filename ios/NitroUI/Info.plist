@@ -6,6 +6,8 @@
 	<true/>
 	<key>CFBundleDisplayName</key>
 	<string>Stroke</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Stroke uses the camera to scan the QR code that pairs a computer or server, or signs in to your account.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
@@ -16,7 +18,7 @@
 		<string>_nitroui._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Stroke connects to the Stroke app on your computer over your local network.</string>
+	<string>Find NitroUI dev servers on your network.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "strokekit"
+  ],
+  "apple": {
+    "moduleName": "StrokeKit"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "strokekit"
+    ],
+    "cxxLibName": "StrokeKit"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

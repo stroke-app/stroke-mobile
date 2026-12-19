@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "app-strokekit": "workspace:*",
     "nitro-links": "0.6.1",
     "nitro-mmkv": "0.6.1",
     "nitro-networking": "0.6.1",
