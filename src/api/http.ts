@@ -1,4 +1,5 @@
 import { ApiError } from './errors'
+import { anySignal, appSignal } from './lifecycle'
 
 /** JSON over HTTPS with a timeout and an optional abort signal. */
 export async function requestJson<T>(
@@ -11,8 +12,10 @@ export async function requestJson<T>(
     timedOut = true
     controller.abort()
   }, init.timeoutMs ?? 20_000)
+  // Reads stop when the app goes to the background; writes run to the end.
+  const signal = (init.method ?? 'GET') === 'GET' ? anySignal([init.signal, appSignal()]) : init.signal
   const onAbort = () => controller.abort()
-  init.signal?.addEventListener('abort', onAbort)
+  signal?.addEventListener('abort', onAbort)
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (init.body !== undefined) headers['Content-Type'] = 'application/json'
   if (init.token !== undefined) headers.Authorization = `Bearer ${init.token}`
@@ -26,12 +29,12 @@ export async function requestJson<T>(
       credentials: 'omit',
     })
   } catch {
-    if (init.signal?.aborted === true) throw new ApiError('Cancelled.', -1)
+    if (signal?.aborted === true) throw new ApiError('Cancelled.', -1)
     if (timedOut) throw new ApiError('stroke.click took too long to answer. Try again.', 0, 'timeout')
     throw new ApiError("Can't reach stroke.click. Check your internet connection.", 0)
   } finally {
     clearTimeout(timer)
-    init.signal?.removeEventListener('abort', onAbort)
+    signal?.removeEventListener('abort', onAbort)
   }
   let payload: unknown = null
   try {
