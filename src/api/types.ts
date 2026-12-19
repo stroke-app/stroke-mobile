@@ -50,3 +50,10 @@ export interface PairReply {
   readonly deviceId: string
   readonly hostName: string
 }
+
+export interface AccountUser {
+  readonly id: string
+  readonly email: string
+  readonly name: string | null
+  readonly image: string | null
+}
