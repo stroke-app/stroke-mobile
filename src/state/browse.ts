@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
-import type { Cell } from '../api/types'
+import type { Cell, Column } from '../api/types'
 import { boundedMap, isObject } from './storage'
 
 /**
@@ -61,27 +61,50 @@ export interface SortState {
   readonly direction: 'asc' | 'desc'
 }
 
+/** How the filter field reads its text: plain search, or a raw WHERE clause. */
+export type FilterMode = 'search' | 'sql'
+
 interface TablePrefs {
   readonly column: string | null
   readonly direction: 'asc' | 'desc'
   readonly where: string
+  readonly mode: FilterMode
+  /** Columns the row cards show, in table order; null is the first few. */
+  readonly shown: readonly string[] | null
 }
 
 const prefs = boundedMap<TablePrefs>('table.v1', 200, (v) =>
   isObject(v) && (v.column === null || typeof v.column === 'string') && (v.direction === 'asc' || v.direction === 'desc') && typeof v.where === 'string'
-    ? { column: v.column, direction: v.direction, where: v.where }
+    ? {
+        column: v.column,
+        direction: v.direction,
+        where: v.where,
+        // Saved before search existed, a filter was always SQL.
+        mode: v.mode === 'search' || v.mode === 'sql' ? v.mode : 'sql',
+        shown: Array.isArray(v.shown) && v.shown.every((c) => typeof c === 'string') ? (v.shown as string[]) : null,
+      }
     : null,
 )
 
 const sortStore = keyedStore<SortState>()
-const filterStore = keyedStore<string>()
+const filterStore = keyedStore<{ readonly where: string; readonly mode: FilterMode }>()
+const shownStore = keyedStore<readonly string[] | null>()
+const columnsStore = keyedStore<readonly Column[]>()
 export const tableKey = (hostId: string, connectionId: string, schema: string, table: string) => `${hostId}\u0000${connectionId}\u0000${schema}\u0000${table}`
 
 function savePrefs(key: string) {
   const s = sortStore.get(key)
-  const where = filterStore.get(key) ?? ''
-  const column = s?.column ?? null
-  prefs.set(key, column === null && where === '' ? undefined : { column, direction: s?.direction ?? 'asc', where })
+  // Read through to the saved prefs: in a new session the in-memory values are
+  // unset until they change, and the first page load (which records the
+  // columns via setSort) used to save that as "no filter" over the saved one.
+  const { where, mode } = getFilter(key)
+  const shown = getShown(key)
+  // Only when this session has no sort yet; a sort set to null is "default order".
+  const saved = prefs.get(key)
+  const column = s !== undefined ? s.column : (saved?.column ?? null)
+  const direction = s !== undefined ? s.direction : (saved?.direction ?? 'asc')
+  const plain = column === null && where === '' && mode === 'search' && shown === null
+  prefs.set(key, plain ? undefined : { column, direction, where, mode, shown })
 }
 
 export function getSort(key: string): SortState | undefined {
@@ -98,13 +121,34 @@ export function useSort(key: string): SortState | undefined {
   return useKeyed(sortStore, key) ?? getSort(key)
 }
 
-export function getFilter(key: string): string {
-  return filterStore.get(key) ?? prefs.get(key)?.where ?? ''
+/** The filter text and how to read it. A table never filtered starts in search. */
+export function getFilter(key: string): { readonly where: string; readonly mode: FilterMode } {
+  const f = filterStore.get(key)
+  if (f !== undefined) return f
+  const p = prefs.get(key)
+  return p === undefined ? { where: '', mode: 'search' } : { where: p.where, mode: p.mode }
 }
-export function setFilter(key: string, where: string) {
-  filterStore.set(key, where)
+export function setFilter(key: string, where: string, mode: FilterMode) {
+  filterStore.set(key, { where, mode })
   savePrefs(key)
 }
+
+export function getShown(key: string): readonly string[] | null {
+  const s = shownStore.get(key)
+  return s !== undefined ? s : (prefs.get(key)?.shown ?? null)
+}
+export function setShown(key: string, shown: readonly string[] | null) {
+  shownStore.set(key, shown)
+  savePrefs(key)
+}
+export function useShown(key: string): readonly string[] | null {
+  const s = useKeyed(shownStore, key)
+  return s !== undefined ? s : getShown(key)
+}
+
+/** The table's columns with types and keys, once the screen has them; for the sheets. */
+export const setTableColumns = (key: string, c: readonly Column[]) => columnsStore.set(key, c)
+export const useTableColumns = (key: string) => useKeyed(columnsStore, key)
 
 // ── The open row ─────────────────────────────────────────────────────────────
 

@@ -131,7 +131,7 @@ export function ConnectionsScreen({ route }: ScreenProps<'Connections'>) {
   useFocus(load)
 
   useEffect(() => {
-    actions.open = (c) => nav.push('Tables', { hostId, connectionId: c.id, name: c.name || engineLabel(c.engine) })
+    actions.open = (c) => nav.push('Tables', { hostId, connectionId: c.id, name: c.name || engineLabel(c.engine), engine: c.engine })
     actions.retry = () => void load()
   }, [nav, hostId, load])
 

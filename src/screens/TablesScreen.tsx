@@ -113,7 +113,7 @@ function chooseSchema(key: string, list: readonly TableInfo[]) {
  * Last time's list shows at once and refreshes behind.
  */
 export function TablesScreen({ route }: ScreenProps<'Tables'>) {
-  const { hostId, connectionId, name } = route.params
+  const { hostId, connectionId, name, engine } = route.params
   const key = browseKey(hostId, connectionId)
   const theme = useTheme()
   const insets = useSafeAreaInsets()
@@ -167,12 +167,12 @@ export function TablesScreen({ route }: ScreenProps<'Tables'>) {
     actions.search = (q) => setQuery(q.trim().toLowerCase())
     actions.openTable = (table) => {
       const schema = getSchemaChoice(key)?.selected
-      if (schema !== undefined) nav.push('Rows', { hostId, connectionId, schema, table })
+      if (schema !== undefined) nav.push('Rows', { hostId, connectionId, schema, table, engine })
     }
     actions.pickSchema = () => nav.push('Schemas', { browseKey: key })
     actions.sql = () => nav.push('Query', { hostId, connectionId, name })
     actions.banner = () => void load()
-  }, [hostId, connectionId, name, key, nav, load])
+  }, [hostId, connectionId, name, engine, key, nav, load])
 
   // Filtering is one pass over the names, only when the list or query changes.
   const visible = useMemo(() => {

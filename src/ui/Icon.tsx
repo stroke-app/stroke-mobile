@@ -36,6 +36,7 @@ import eyeOff from '../assets/icons/eye-off.svg'
 import copy from '../assets/icons/copy.svg'
 import history from '../assets/icons/history.svg'
 import circleCheck from '../assets/icons/circle-check.svg'
+import clipboardPaste from '../assets/icons/clipboard-paste.svg'
 
 const ICONS = {
   'arrow-down': arrowDown,
@@ -73,6 +74,7 @@ const ICONS = {
   copy,
   history,
   'circle-check': circleCheck,
+  'clipboard-paste': clipboardPaste,
 } as const
 
 export type IconName = keyof typeof ICONS

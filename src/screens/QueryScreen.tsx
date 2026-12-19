@@ -4,7 +4,7 @@ import { Keyboard, List, ListDataSource, Text, TextInput, View, useKeyboardInset
 import { hostApi, QUERY_ROW_CAP } from '../api/client'
 import { asApiError } from '../api/errors'
 import type { Cell } from '../api/types'
-import { toCard, type RowCard } from '../lib/cards'
+import { toCard, type RowCard, previewIndexes } from '../lib/cards'
 import { thousands } from '../lib/format'
 import { useNav, type ScreenProps } from '../navigation'
 import { browseKey, setOpenRow } from '../state/browse'
@@ -171,7 +171,8 @@ export function QueryScreen({ route }: ScreenProps<'Query'>) {
       if (ctl.signal.aborted) return
       addHistory(key, text)
       setResult({ columns: r.columns, rows: r.rows, ms: r.durationMs > 0 ? r.durationMs : Math.round(performance.now() - started), capped: r.capped, rowCount: r.rowCount })
-      setCards(r.rows.map((row, i) => toCard(i, row, r.columns, 0)))
+      const preview = previewIndexes(r.columns, 0, null)
+      setCards(r.rows.map((row, i) => toCard(i, row, r.columns, 0, preview)))
     } catch (e) {
       if (ctl.signal.aborted) return
       // The host's own words: "read-only", a syntax error, a missing table.

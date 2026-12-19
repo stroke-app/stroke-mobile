@@ -8,7 +8,7 @@ extension DataScannerViewController {
   @MainActor
   static func ensureUsable() throws {
     guard isSupported else {
-      throw RuntimeError("This iPhone can't scan codes. Open the link on it instead.")
+      throw RuntimeError("This iPhone can't scan codes. Copy the link and use Paste a link instead.")
     }
     guard isAvailable else {
       throw RuntimeError("Stroke can't use the camera. Turn it on in Settings, Stroke, Camera.")

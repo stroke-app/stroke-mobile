@@ -4,10 +4,11 @@ import { List, ListDataSource, Text, TextInput, View, useSafeAreaInsets, type Li
 import { hostApi } from '../api/client'
 import { ApiError, asApiError } from '../api/errors'
 import type { Cell, Column } from '../api/types'
-import { toCard, type Line, type RowCard } from '../lib/cards'
+import { previewIndexes, toCard, type Line, type RowCard } from '../lib/cards'
 import { rowsLabel, thousands } from '../lib/format'
+import { searchWhere } from '../lib/search'
 import { useNav, type ScreenProps } from '../navigation'
-import { getFilter, getSort, setFilter, setOpenRow, setSort, tableKey, useSort } from '../state/browse'
+import { getFilter, getShown, getSort, setFilter, setOpenRow, setSort, setTableColumns, tableKey, useShown, useSort, type FilterMode } from '../state/browse'
 import { getHost } from '../state/hosts'
 import { Banner, Button, Chip, Notice, SkeletonRows, useFieldTraits } from '../ui/Controls'
 import { Icon } from '../ui/Icon'
@@ -138,33 +139,54 @@ interface Loaded {
   readonly columns: readonly string[]
   readonly values: (readonly Cell[])[]
   readonly cards: RowCard[]
+  readonly titleIndex: number
   readonly total: number
   readonly estimated: boolean
   readonly ms: number
   readonly done: boolean
 }
 
-/** The WHERE filter: monospace, no autocorrect, applied on return. */
-function FilterField(props: { readonly initial: string; readonly onApply: (where: string) => void; readonly clearRef: { current: () => void } }) {
+/**
+ * The row filter. Search (the default) finds text anywhere in the text columns;
+ * tapping its label switches to a raw WHERE clause, monospace with no
+ * autocorrect. Applied on return; each table keeps its text and mode.
+ */
+function FilterField(props: {
+  readonly initial: string
+  readonly mode: FilterMode
+  readonly onApply: (where: string, mode: FilterMode) => void
+  readonly clearRef: { current: () => void }
+}) {
   const theme = useTheme()
   const text = useRef(props.initial)
   const [hasText, setHasText] = useState(props.initial !== '')
-  const apply = () => props.onApply(text.current.trim())
-  const { setRef, apply: applyTraits, ref } = useFieldTraits(FILTER_TRAITS, apply)
+  const mode = props.mode
+  const apply = () => props.onApply(text.current.trim(), mode)
+  const { setRef, apply: applyTraits, ref } = useFieldTraits(mode === 'sql' ? SQL_TRAITS : SEARCH_TRAITS, apply)
   props.clearRef.current = () => {
     ref.current?.setText('')
     text.current = ''
     setHasText(false)
-    props.onApply('')
+    props.onApply('', mode)
   }
   return (
-    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingLeft: 12 }} style={{ background: theme.groupedCard, cornerRadius: 22 }}>
-      <Text fontSize={TEXT.label} fontWeight="semibold" color={theme.iconMuted} numberOfLines={1} iosRenderer="core-text">
-        WHERE
-      </Text>
+    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 44 }} style={{ background: theme.groupedCard, cornerRadius: 22 }}>
+      <Pressable
+        onPress={() => props.onApply(text.current.trim(), mode === 'sql' ? 'search' : 'sql')}
+        layout={{ height: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 14, paddingRight: 4 }}
+      >
+        {mode === 'search' ? (
+          <Icon name="search" size={16} color={theme.iconMuted} />
+        ) : (
+          <Text fontSize={TEXT.label} fontWeight="semibold" color={theme.iconMuted} numberOfLines={1} iosRenderer="core-text">
+            WHERE
+          </Text>
+        )}
+        <Icon name="chevron-down" size={12} color={theme.iconMuted} />
+      </Pressable>
       <TextInput
         ref={setRef}
-        placeholder="status = 'paid'"
+        placeholder={mode === 'sql' ? "status = 'paid'" : 'Search text columns'}
         defaultValue={props.initial}
         onSelectionChanged={applyTraits}
         onTextChanged={(c) => {
@@ -185,18 +207,22 @@ function FilterField(props: { readonly initial: string; readonly onApply: (where
     </View>
   )
 }
-const FILTER_TRAITS = { secure: false, autocorrect: false, monospace: true } as const
+const SQL_TRAITS = { secure: false, autocorrect: false, monospace: true } as const
+const SEARCH_TRAITS = { secure: false, autocorrect: false, monospace: false } as const
 
 export function RowsScreen({ route }: ScreenProps<'Rows'>) {
-  const { hostId, connectionId, schema, table } = route.params
+  const { hostId, connectionId, schema, table, engine } = route.params
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const nav = useNav()
   const key = tableKey(hostId, connectionId, schema, table)
   const sort = useSort(key)
   const [source] = useState(createSource)
-  const [where, setWhere] = useState(() => getFilter(key))
+  const [filter, setFilterState] = useState(() => getFilter(key))
+  const where = filter.where
+  const shown = useShown(key)
   const [columns, setColumns] = useState<readonly Column[] | null>(null)
+  const [columnsFailed, setColumnsFailed] = useState(false)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [error, setError] = useState<ApiError | null>(null)
   const [moreState, setMoreState] = useState<'idle' | 'loading' | 'error'>('idle')
@@ -215,11 +241,18 @@ export function RowsScreen({ route }: ScreenProps<'Rows'>) {
     if (host === null) return
     const ctl = new AbortController()
     hostApi(host).columns(connectionId, schema, table, ctl.signal).then(
-      (c) => !ctl.signal.aborted && setColumns(c),
-      () => {},
+      (c) => {
+        if (ctl.signal.aborted) return
+        setColumns(c)
+        setTableColumns(tableKey(hostId, connectionId, schema, table), c)
+      },
+      () => !ctl.signal.aborted && setColumnsFailed(true),
     )
     return () => ctl.abort()
   }, [hostId, connectionId, schema, table])
+
+  const waitingForColumns = filter.mode === 'search' && where !== '' && columns === null && !columnsFailed
+  const effectiveWhere = filter.mode === 'sql' ? where : searchWhere(engine, where, columns ?? [])
 
   const fetchPage = useCallback(
     async (offset: number) => {
@@ -238,7 +271,7 @@ export function RowsScreen({ route }: ScreenProps<'Rows'>) {
       try {
         const s = getSort(key)
         const page = await hostApi(host).rows(
-          { connection: connectionId, schema, table, offset, limit: PAGE, where: where === '' ? undefined : where, sort: s?.column == null ? undefined : { column: s.column, dir: s.direction } },
+          { connection: connectionId, schema, table, offset, limit: PAGE, where: effectiveWhere === '' ? undefined : effectiveWhere, sort: s?.column == null ? undefined : { column: s.column, dir: s.direction } },
           ctl.signal,
         )
         if (gen !== generation.current || ctl.signal.aborted) return
@@ -251,13 +284,14 @@ export function RowsScreen({ route }: ScreenProps<'Rows'>) {
         const titleIndex = pkIndex >= 0 ? pkIndex : 0
         const values = prev === null ? [...page.rows] : [...prev.values, ...page.rows]
         const cards = prev === null ? [] : [...prev.cards]
-        for (let i = cards.length; i < values.length; i++) cards.push(toCard(i, values[i], cols, titleIndex))
+        const preview = previewIndexes(cols, titleIndex, getShown(key))
+        for (let i = cards.length; i < values.length; i++) cards.push(toCard(i, values[i], cols, titleIndex, preview))
         const total = page.total >= 0 ? page.total : (prev?.total ?? -1)
         const done = page.rows.length < PAGE || (total >= 0 && values.length >= total) || values.length >= MAX_LOADED
         if (offset === 0 && (s === undefined || s.columns.length === 0)) {
           setSort(key, { columns: page.columns, column: s?.column ?? null, direction: s?.direction ?? 'asc' })
         }
-        setLoaded({ generation: gen, columns: cols, values, cards, total, estimated: page.estimated === true, ms, done })
+        setLoaded({ generation: gen, columns: cols, values, cards, titleIndex, total, estimated: page.estimated === true, ms, done })
         setError(null)
         setMoreState('idle')
       } catch (e) {
@@ -266,7 +300,7 @@ export function RowsScreen({ route }: ScreenProps<'Rows'>) {
         else setError(asApiError(e))
       }
     },
-    [hostId, connectionId, schema, table, key, where],
+    [hostId, connectionId, schema, table, key, effectiveWhere],
   )
 
   const reload = useCallback(() => {
@@ -280,8 +314,23 @@ export function RowsScreen({ route }: ScreenProps<'Rows'>) {
   const sortColumn = sort?.column
   const sortDirection = sort?.direction
   useEffect(() => {
+    if (waitingForColumns) return
     void reload()
-  }, [reload, sortColumn, sortDirection])
+  }, [reload, sortColumn, sortDirection, waitingForColumns])
+
+  // Other card columns: rebuild the loaded cards in one pass, no refetch.
+  const firstShown = useRef(true)
+  useEffect(() => {
+    if (firstShown.current) {
+      firstShown.current = false
+      return
+    }
+    setLoaded((l) => {
+      if (l === null) return l
+      const preview = previewIndexes(l.columns, l.titleIndex, shown)
+      return { ...l, cards: l.values.map((row, i) => toCard(i, row, l.columns, l.titleIndex, preview)) }
+    })
+  }, [shown])
   useEffect(() => () => inflight.current?.abort(), [])
 
   useEffect(() => {
@@ -309,10 +358,10 @@ export function RowsScreen({ route }: ScreenProps<'Rows'>) {
     actions.clearFilter = () => clearFilter.current()
   }, [key, nav, fetchPage, reload])
 
-  const applyWhere = useCallback(
-    (w: string) => {
-      setFilter(key, w)
-      setWhere(w)
+  const applyFilter = useCallback(
+    (w: string, mode: FilterMode) => {
+      setFilter(key, w, mode)
+      setFilterState({ where: w, mode })
     },
     [key],
   )
@@ -332,22 +381,29 @@ export function RowsScreen({ route }: ScreenProps<'Rows'>) {
     if (loaded === null) {
       if (error === null) items.push({ type: 'skeleton', key: 'skeleton', data: 5 })
     } else if (loaded.cards.length === 0) {
-      items.push({ type: 'empty', key: 'none', data: { text: where === '' ? 'This table is empty' : 'No rows match this filter', filtered: where !== '' } })
+      const text = where === '' ? 'This table is empty' : filter.mode === 'search' ? `No rows contain “${where}”` : 'No rows match this filter'
+      items.push({ type: 'empty', key: 'none', data: { text, filtered: where !== '' } })
     } else {
       for (const card of loaded.cards) items.push({ type: 'row', key: `${loaded.generation}:${card.index}`, data: card })
       if (!loaded.done) items.push({ type: 'more', key: `more:${loaded.values.length}`, data: { offset: loaded.values.length, state: moreState } })
     }
     source.replaceData(items)
-  }, [source, loaded, error, moreState, where])
+  }, [source, loaded, error, moreState, where, filter.mode])
 
   const sortLabel = sort?.column == null ? 'Default order' : `${sort.column} ${sort.direction === 'asc' ? '↑' : '↓'}`
 
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <View layout={{ paddingHorizontal: 16, paddingTop: insets.top + 8, paddingBottom: 2, gap: 4 }}>
-        <FilterField initial={where} onApply={applyWhere} clearRef={clearFilter} />
+        <FilterField initial={where} mode={filter.mode} onApply={applyFilter} clearRef={clearFilter} />
         <View layout={{ flexDirection: 'row', gap: 8 }}>
           <Chip icon="arrow-up-down" title={sortLabel} disabled={sort === undefined || sort.columns.length === 0} onPress={() => nav.push('Sort', { tableKey: key })} />
+          <Chip
+            icon="eye"
+            title={shown === null ? 'Columns' : `${shown.length} column${shown.length === 1 ? '' : 's'}`}
+            disabled={loaded === null}
+            onPress={() => nav.push('Columns', { tableKey: key })}
+          />
         </View>
       </View>
       <List

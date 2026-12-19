@@ -22,13 +22,13 @@ type Online = boolean | null
 type HostRow = { readonly host: Host; readonly online: Online; readonly pos: CardPos }
 type Rows = {
   top: { readonly subtitle: string }
-  banner: { readonly text: string; readonly tone: 'warning' | 'danger'; readonly action: 'unlock' | 'dismiss' | null }
+  banner: { readonly text: string; readonly tone: 'warning' | 'danger'; readonly action: 'unlock' | 'dismiss' | 'paste' | null }
   title: string
   host: HostRow
   empty: { readonly busy: boolean }
 }
 
-const actions = { open: (_h: Host) => {}, scan: () => {}, settings: () => {}, banner: (_a: 'unlock' | 'dismiss') => {} }
+const actions = { open: (_h: Host) => {}, scan: () => {}, settings: () => {}, banner: (_a: 'unlock' | 'dismiss' | 'paste') => {} }
 
 function TopRow(props: Rows['top']) {
   const insets = useSafeAreaInsets()
@@ -86,8 +86,8 @@ const renderers: ListRenderers<Rows> = {
       <Banner
         tone={item.data.tone}
         text={item.data.text}
-        actionTitle={item.data.action === 'unlock' ? 'Unlock' : item.data.action === 'dismiss' ? 'OK' : undefined}
-        onPress={item.data.action === null ? undefined : () => actions.banner(item.data.action as 'unlock' | 'dismiss')}
+        actionTitle={item.data.action === 'unlock' ? 'Unlock' : item.data.action === 'paste' ? 'Paste a link' : item.data.action === 'dismiss' ? 'OK' : undefined}
+        onPress={item.data.action === null ? undefined : () => actions.banner(item.data.action as 'unlock' | 'dismiss' | 'paste')}
       />
     </View>
   ),
@@ -140,7 +140,7 @@ export function HostsScreen() {
     },
     [nav],
   )
-  const { scan, flash, error: scanError, clearError } = useScan(onScanned)
+  const { scan, paste, flash, error: scanError, clearError } = useScan(onScanned)
 
   const checkOnline = useCallback(async (list: readonly Host[]) => {
     // One cheap status call per host, all at once; a failed check reads as asleep.
@@ -176,17 +176,18 @@ export function HostsScreen() {
     actions.settings = () => nav.push('Settings')
     actions.banner = (a) => {
       if (a === 'unlock') nav.push('Unlock')
+      else if (a === 'paste') void paste()
       else {
         setNotice(null)
         clearError()
       }
     }
-  }, [nav, scan, clearError])
+  }, [nav, scan, paste, clearError])
 
   useEffect(() => {
     const subtitle = acct === null ? 'Not signed in' : acct.user.email
     const items: Parameters<typeof source.replaceData>[0][number][] = [{ type: 'top', key: 'top', data: { subtitle } }]
-    if (scanError !== null) items.push({ type: 'banner', key: 'scan', data: { text: scanError, tone: 'danger', action: 'dismiss' } })
+    if (scanError !== null) items.push({ type: 'banner', key: 'scan', data: { text: scanError, tone: 'danger', action: 'paste' } })
     if (notice !== null) items.push({ type: 'banner', key: 'notice', data: { text: notice, tone: 'danger', action: 'dismiss' } })
     if (acct !== null && acct.syncKey === null) {
       items.push({ type: 'banner', key: 'unlock', data: { text: "Unlock to see your account's computers and servers.", tone: 'warning', action: 'unlock' } })

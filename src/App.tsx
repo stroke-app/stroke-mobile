@@ -8,7 +8,7 @@ import { QueryScreen } from './screens/QueryScreen'
 import { RowScreen } from './screens/RowScreen'
 import { RowsScreen } from './screens/RowsScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
-import { SchemasSheet, SortSheet } from './screens/Sheets'
+import { ColumnsSheet, SchemasSheet, SortSheet } from './screens/Sheets'
 import { SignInScreen } from './screens/SignInScreen'
 import { TablesScreen } from './screens/TablesScreen'
 import { UnlockScreen } from './screens/UnlockScreen'
@@ -45,7 +45,10 @@ export function App() {
   const [initialState] = useState(restoredState)
   const welcome = acct === null && hosts.length === 0
   return (
-    <NavigationContainer initialState={welcome ? undefined : initialState} onStateChange={onStateChange as never}>
+    // Keyed by set: the native stack keeps its current route when that screen
+    // leaves the tree, so pairing from Welcome stayed on Welcome until a relaunch.
+    // A new key mounts the other set from its first screen.
+    <NavigationContainer key={welcome ? 'welcome' : 'app'} initialState={welcome ? undefined : initialState} onStateChange={onStateChange as never}>
       <Stack.Navigator>
         {welcome ? (
           <>
@@ -62,6 +65,7 @@ export function App() {
             <Stack.Screen name="Query" component={QueryScreen} options={({ route }) => ({ title: `SQL · ${route.params.name}` })} />
             <Stack.Screen name="Schemas" component={SchemasSheet} options={{ title: 'Schema', presentation: 'modal', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true }} />
             <Stack.Screen name="Sort" component={SortSheet} options={{ title: 'Sort', presentation: 'modal', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true }} />
+            <Stack.Screen name="Columns" component={ColumnsSheet} options={{ title: 'Card columns', presentation: 'modal', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true }} />
             <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings' }} />
             <Stack.Screen name="SignIn" component={SignInScreen} options={{ title: 'Sign in' }} />
             <Stack.Screen name="Unlock" component={UnlockScreen} options={{ title: 'Unlock' }} />

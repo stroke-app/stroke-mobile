@@ -15,7 +15,7 @@ export function WelcomeScreen() {
   const insets = useSafeAreaInsets()
   const nav = useNav()
   // A scanned code adds a host or signs in; either way the app moves on to the host list.
-  const { scan, busy, flash, error } = useScan()
+  const { scan, paste, busy, flash, error } = useScan()
   return (
     <View layout={{ flex: 1 }}>
       <ScrollView layout={{ flex: 1 }} style={{ background: theme.screen }} contentInsetAdjustmentBehavior="never">
@@ -37,6 +37,7 @@ export function WelcomeScreen() {
           <View layout={{ gap: 10 }}>
             <Button title="Sign in with Stroke" icon="log-in" onPress={() => nav.push('SignIn')} />
             <Button title={busy ? 'Connecting' : 'Scan a code'} busy={busy} variant="plain" icon="scan-line" onPress={() => void scan()} />
+            <Button title="Paste a link" variant="plain" icon="clipboard-paste" disabled={busy} onPress={() => void paste()} />
           </View>
 
           {error === null ? null : <Banner tone="danger" text={error} />}
