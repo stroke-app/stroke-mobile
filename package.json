@@ -10,9 +10,12 @@
     "start": "nitro-ui start",
     "ios": "nitro-ui ios",
     "android": "nitro-ui android",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
   },
   "dependencies": {
+    "@noble/ciphers": "2.5.0",
+    "@noble/hashes": "2.5.1",
     "app-strokekit": "workspace:*",
     "nitro-links": "0.6.1",
     "nitro-mmkv": "0.6.1",
