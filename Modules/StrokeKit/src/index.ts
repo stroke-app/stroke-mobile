@@ -1,2 +1,8 @@
+export { AppLifecycle } from './AppLifecycle.nitro'
+export { Clipboard } from './Clipboard.nitro'
+export { FocusedInput } from './FocusedInput.nitro'
+export { Haptics } from './Haptics.nitro'
+export type { InputTraits } from './InputTraits'
 export { QrScanner } from './QrScanner.nitro'
 export { SecureRandom } from './SecureRandom.nitro'
+export type { Subscription } from './Subscription'
