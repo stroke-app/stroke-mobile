@@ -122,14 +122,16 @@ export function LargeTitle(props: { readonly title: string; readonly subtitle?: 
   )
 }
 
-/** A round icon button for a title bar. */
-export function IconButton(props: { readonly icon: IconName; readonly onPress: () => void; readonly label?: string }) {
+/** A round icon button for a title bar: 44 pt, the smallest comfortable tap. */
+export function IconButton(props: { readonly icon: IconName; readonly onPress: () => void; readonly label?: string; readonly disabled?: boolean }) {
   const theme = useTheme()
   return (
     <Pressable
       onPress={props.onPress}
-      layout={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
-      style={{ background: theme.groupedCard, cornerRadius: 20 }}
+      disabled={props.disabled}
+      feedback="spring"
+      layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+      style={{ background: theme.groupedCard, cornerRadius: 22, opacity: props.disabled === true ? 0.5 : 1 }}
     >
       <Icon name={props.icon} size={19} color={theme.icon} />
     </Pressable>

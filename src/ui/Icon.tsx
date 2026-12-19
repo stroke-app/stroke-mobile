@@ -24,7 +24,18 @@ import smartphone from '../assets/icons/smartphone.svg'
 import table2 from '../assets/icons/table-2.svg'
 import unplug from '../assets/icons/unplug.svg'
 import wifiOff from '../assets/icons/wifi-off.svg'
+import lockKeyhole from '../assets/icons/lock-keyhole.svg'
+import logIn from '../assets/icons/log-in.svg'
+import play from '../assets/icons/play.svg'
+import scanLine from '../assets/icons/scan-line.svg'
+import squareTerminal from '../assets/icons/square-terminal.svg'
+import trash2 from '../assets/icons/trash-2.svg'
+import userRound from '../assets/icons/user-round.svg'
 import x from '../assets/icons/x.svg'
+import eyeOff from '../assets/icons/eye-off.svg'
+import copy from '../assets/icons/copy.svg'
+import history from '../assets/icons/history.svg'
+import circleCheck from '../assets/icons/circle-check.svg'
 
 const ICONS = {
   'arrow-down': arrowDown,
@@ -50,7 +61,18 @@ const ICONS = {
   'table-2': table2,
   unplug,
   'wifi-off': wifiOff,
+  'lock-keyhole': lockKeyhole,
+  'log-in': logIn,
+  play,
+  'scan-line': scanLine,
+  'square-terminal': squareTerminal,
+  'trash-2': trash2,
+  'user-round': userRound,
   x,
+  'eye-off': eyeOff,
+  copy,
+  history,
+  'circle-check': circleCheck,
 } as const
 
 export type IconName = keyof typeof ICONS

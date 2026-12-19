@@ -36,6 +36,7 @@ const light = {
   null: '#a1a1aa',
   number: '#0550ae',
   boolean: '#8250df',
+  skeleton: '#e4e4e7',
 }
 
 export type Theme = { [K in keyof typeof light]: K extends 'appearance' ? 'light' | 'dark' : string }
@@ -71,6 +72,7 @@ const dark: Theme = {
   null: '#5c5c63',
   number: '#79c0ff',
   boolean: '#d2a8ff',
+  skeleton: '#262628',
 }
 
 export function useTheme(): Theme {

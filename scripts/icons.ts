@@ -11,6 +11,8 @@ const ICONS = [
   'database', 'table-2', 'eye', 'layers', 'search', 'settings', 'chevron-right', 'chevron-down',
   'check', 'laptop', 'wifi-off', 'refresh-cw', 'arrow-up-down', 'arrow-up', 'arrow-down', 'x',
   'key-round', 'circle-alert', 'unplug', 'smartphone', 'log-out', 'hash', 'file-text', 'server',
+  'scan-line', 'play', 'square-terminal', 'lock-keyhole', 'trash-2', 'user-round', 'log-in',
+  'eye-off', 'copy', 'history', 'circle-check',
 ]
 
 const source = process.argv[2] ?? join(import.meta.dirname, '../../stroke/node_modules/@lucide/svelte/dist/icons')
