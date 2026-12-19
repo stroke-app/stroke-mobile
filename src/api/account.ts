@@ -72,7 +72,7 @@ export const account = {
 
   hosts: (token: string, signal?: AbortSignal) => call<{ hosts: AccountHost[] }>('/api/hosts', { token, signal }).then((r) => r.hosts),
   putHost: (token: string, id: string, kind: 'server' | 'desktop', sealed: string) =>
-    call<{ id: string }>(`/api/hosts/${id}`, { method: 'PUT', token, body: { kind, sealed } }),
+    call<{ id: string; updated_at?: number }>(`/api/hosts/${id}`, { method: 'PUT', token, body: { kind, sealed } }),
   async deleteHost(token: string, id: string): Promise<void> {
     try {
       await call<null>(`/api/hosts/${id}`, { method: 'DELETE', token })
